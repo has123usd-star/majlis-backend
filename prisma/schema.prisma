@@ -1,0 +1,516 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== ENUMS ====================
+
+enum UserRole {
+  USER
+  HOST
+  AGENT
+  ADMIN
+}
+
+enum MicStatus {
+  OPEN
+  LOCKED
+  OCCUPIED
+}
+
+enum TransactionType {
+  ADMIN_GRANT_COINS
+  ADMIN_DEDUCT_COINS
+  ADMIN_GRANT_DIAMONDS
+  ADMIN_GRANT_VIP
+  ADMIN_GRANT_ENTRY
+  AGENT_RECHARGE
+  FIRST_CHARGE_HOST_BONUS
+  GIFT_SENT
+  GIFT_RECEIVED
+  ROCKET_CONTRIBUTION
+  ROCKET_REWARD
+  RIDDLE_REWARD
+  TASK_REWARD
+  FAMILY_TASK_REWARD
+  GAME_BET
+  GAME_WIN
+  GAME_REBATE
+  DIAMOND_EXCHANGE
+  ENTRY_PURCHASE
+  VIP_PURCHASE
+}
+
+enum CurrencyType {
+  COINS
+  DIAMONDS
+  ITEM
+}
+
+enum FamilyRole {
+  LEADER
+  DEPUTY
+  MEMBER
+}
+
+enum TaskScope {
+  DAILY_USER
+  FAMILY
+}
+
+enum TaskMetric {
+  SEND_GIFTS_COINS
+  RECEIVE_DIAMONDS
+  MIC_MINUTES
+  PLAY_GAMES_COINS
+  SOLVE_RIDDLES
+  ROCKET_CONTRIBUTE
+}
+
+// ==================== المستخدمين ====================
+
+model User {
+  id                 String    @id @default(cuid())
+  uid                Int       @unique
+  username           String    @unique
+  phone              String?   @unique
+  passwordHash       String
+  displayName        String
+  avatarUrl          String?
+  bio                String?
+  role               UserRole  @default(USER)
+
+  coins              BigInt    @default(0)
+  diamonds           BigInt    @default(0)
+  wealthExp          BigInt    @default(0)
+  charmExp           BigInt    @default(0)
+
+  vipLevel           Int       @default(0)
+  vipExpiresAt       DateTime?
+  activeEntryId      String?
+  activeEntry        EntryEffect? @relation("ActiveUserEntry", fields: [activeEntryId], references: [id])
+
+  hasRechargedBefore Boolean   @default(false)
+  firstChargeAt      DateTime?
+  isBanned           Boolean   @default(false)
+
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  hostProfile        HostProfile?
+  agentProfile       AgentProfile?
+  ownedRooms         Room[]              @relation("RoomOwner")
+  micSeat            RoomMic?
+  userEntries        UserEntry[]
+  vipLogs            VipHistory[]
+  familyMembership   FamilyMember?
+  sentGifts          GiftLog[]           @relation("GiftSender")
+  receivedGifts      GiftLog[]           @relation("GiftReceiver")
+  transactions       WalletTransaction[]
+  taskProgress       UserTaskProgress[]
+  rocketContributions RocketContribution[]
+  rocketRewards      RocketRewardDrop[]
+  riddleAttempts     RiddleAttempt[]
+  gameSessions       GameSession[]
+  gameRebates        GameRebateLog[]
+
+  @@index([uid])
+  @@index([role])
+}
+
+// ==================== الوكلاء والمضيفين ====================
+
+model AgentProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  agencyName      String
+  agencyCode      String   @unique
+  coinsStock      BigInt   @default(0)
+  commissionRate  Float    @default(0.10)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+
+  hosts           HostProfile[]
+  recharges       AgentRechargeLog[]
+}
+
+model HostProfile {
+  id                      String   @id @default(cuid())
+  userId                  String   @unique
+  user                    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  agentId                 String?
+  agent                   AgentProfile? @relation(fields: [agentId], references: [id])
+
+  monthlyTargetDiamonds   BigInt   @default(50000)
+  currentMonthDiamonds    BigInt   @default(0)
+  totalMicMinutes         Int      @default(0)
+  firstChargeBonusClaimed Boolean  @default(false)
+  firstChargeBonusAmount  BigInt   @default(0)
+  approvedAt              DateTime @default(now())
+
+  @@index([agentId])
+}
+
+model AgentRechargeLog {
+  id            String   @id @default(cuid())
+  agentId       String
+  agent         AgentProfile @relation(fields: [agentId], references: [id])
+  targetUserId  String
+  coinsAmount   BigInt
+  isFirstCharge Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  @@index([agentId, createdAt])
+}
+
+// ==================== الغرف والمايكات ====================
+
+model Room {
+  id              String   @id @default(cuid())
+  roomNumber      Int      @unique
+  title           String
+  category        String   @default("CHAT")
+  coverUrl        String?
+  backgroundUrl   String?
+  announcement    String?
+  passwordHash    String?
+  isLocked        Boolean  @default(false)
+  isActive        Boolean  @default(true)
+  onlineCount     Int      @default(0)
+
+  ownerId         String
+  owner           User     @relation("RoomOwner", fields: [ownerId], references: [id])
+
+  familyId        String?
+  family          Family?  @relation(fields: [familyId], references: [id])
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  mics            RoomMic[]
+  giftLogs        GiftLog[]
+  rockets         RoomRocket[]
+  riddleSessions  RoomRiddleSession[]
+
+  @@index([isActive, category])
+}
+
+model RoomMic {
+  id          String    @id @default(cuid())
+  roomId      String
+  room        Room      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  seatIndex   Int
+  status      MicStatus @default(OPEN)
+  isMuted     Boolean   @default(false)
+  userId      String?   @unique
+  user        User?     @relation(fields: [userId], references: [id])
+  seatedAt    DateTime?
+
+  @@unique([roomId, seatIndex])
+  @@index([roomId])
+}
+
+// ==================== الهدايا والدخوليات والـ VIP ====================
+
+model Gift {
+  id                 String   @id @default(cuid())
+  name               String
+  category           String   @default("CLASSIC")
+  iconUrl            String
+  animationUrl       String?
+  priceCoins         BigInt
+  receiverDiamondPct Float    @default(0.70)
+  rocketPoints       Int      @default(10)
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+
+  giftLogs           GiftLog[]
+}
+
+model GiftLog {
+  id               String   @id @default(cuid())
+  giftId           String
+  gift             Gift     @relation(fields: [giftId], references: [id])
+  senderId         String
+  sender           User     @relation("GiftSender", fields: [senderId], references: [id])
+  receiverId       String
+  receiver         User     @relation("GiftReceiver", fields: [receiverId], references: [id])
+  roomId           String?
+  room             Room?    @relation(fields: [roomId], references: [id])
+  quantity         Int      @default(1)
+  totalCoins       BigInt
+  receiverDiamonds BigInt
+  createdAt        DateTime @default(now())
+
+  @@index([roomId, createdAt])
+  @@index([senderId])
+  @@index([receiverId])
+}
+
+model EntryEffect {
+  id           String   @id @default(cuid())
+  name         String
+  previewUrl   String
+  animationUrl String
+  priceCoins   BigInt
+  defaultDays  Int      @default(7)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  owners       UserEntry[]
+  activeUsers  User[]      @relation("ActiveUserEntry")
+}
+
+model UserEntry {
+  id        String      @id @default(cuid())
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entryId   String
+  entry     EntryEffect @relation(fields: [entryId], references: [id])
+  expiresAt DateTime
+  createdAt DateTime    @default(now())
+
+  @@unique([userId, entryId])
+}
+
+model VipTier {
+  level         Int     @id
+  name          String
+  badgeUrl      String
+  frameUrl      String?
+  priceCoins30d BigInt
+  gameRebatePct Float   @default(0.02)
+  entryId       String?
+}
+
+model VipHistory {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  vipLevel  Int
+  days      Int
+  grantedBy String
+  createdAt DateTime @default(now())
+}
+
+// ==================== العائلات والمهام ====================
+
+model Family {
+  id         String   @id @default(cuid())
+  name       String   @unique
+  tag        String   @unique
+  avatarUrl  String?
+  level      Int      @default(1)
+  exp        BigInt   @default(0)
+  maxMembers Int      @default(50)
+  createdAt  DateTime @default(now())
+
+  members      FamilyMember[]
+  rooms        Room[]
+  taskProgress FamilyTaskProgress[]
+}
+
+model FamilyMember {
+  id           String     @id @default(cuid())
+  familyId     String
+  family       Family     @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  userId       String     @unique
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role         FamilyRole @default(MEMBER)
+  contribution BigInt     @default(0)
+  joinedAt     DateTime   @default(now())
+
+  @@index([familyId])
+}
+
+model TaskDefinition {
+  id             String     @id @default(cuid())
+  title          String
+  description    String
+  scope          TaskScope
+  metric         TaskMetric
+  targetValue    BigInt
+  rewardCoins    BigInt     @default(0)
+  rewardDiamonds BigInt     @default(0)
+  isActive       Boolean    @default(true)
+
+  userProgress   UserTaskProgress[]
+  familyProgress FamilyTaskProgress[]
+}
+
+model UserTaskProgress {
+  id           String         @id @default(cuid())
+  userId       String
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId       String
+  task         TaskDefinition @relation(fields: [taskId], references: [id])
+  periodKey    String
+  currentValue BigInt         @default(0)
+  isClaimed    Boolean        @default(false)
+  updatedAt    DateTime       @updatedAt
+
+  @@unique([userId, taskId, periodKey])
+}
+
+model FamilyTaskProgress {
+  id           String         @id @default(cuid())
+  familyId     String
+  family       Family         @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  taskId       String
+  task         TaskDefinition @relation(fields: [taskId], references: [id])
+  periodKey    String
+  currentValue BigInt         @default(0)
+  claimedByIds String[]
+  updatedAt    DateTime       @updatedAt
+
+  @@unique([familyId, taskId, periodKey])
+}
+
+// ==================== صاروخ الغرفة ====================
+
+model RoomRocket {
+  id            String   @id @default(cuid())
+  roomId        String
+  room          Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  cycleNumber   Int      @default(1)
+  level         Int      @default(1)
+  currentPoints BigInt   @default(0)
+  targetPoints  BigInt   @default(5000)
+  rewardPool    BigInt   @default(2500)
+  status        String   @default("CHARGING")
+  launchedAt    DateTime?
+  createdAt     DateTime @default(now())
+
+  contributions RocketContribution[]
+  rewards       RocketRewardDrop[]
+
+  @@index([roomId, status])
+}
+
+model RocketContribution {
+  id          String     @id @default(cuid())
+  rocketId    String
+  rocket      RoomRocket @relation(fields: [rocketId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User       @relation(fields: [userId], references: [id])
+  coinsSpent  BigInt
+  pointsAdded BigInt
+  createdAt   DateTime   @default(now())
+}
+
+model RocketRewardDrop {
+  id        String     @id @default(cuid())
+  rocketId  String
+  rocket    RoomRocket @relation(fields: [rocketId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User       @relation(fields: [userId], references: [id])
+  coinsWon  BigInt
+  createdAt DateTime   @default(now())
+}
+
+// ==================== الفوازير ====================
+
+model Riddle {
+  id           String   @id @default(cuid())
+  question     String
+  answer       String
+  acceptedAlts String[]
+  rewardCoins  BigInt   @default(500)
+  durationSec  Int      @default(60)
+  isActive     Boolean  @default(true)
+
+  sessions     RoomRiddleSession[]
+}
+
+model RoomRiddleSession {
+  id           String   @id @default(cuid())
+  roomId       String
+  room         Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  riddleId     String
+  riddle       Riddle   @relation(fields: [riddleId], references: [id])
+  maxWinners   Int      @default(1)
+  winnersCount Int      @default(0)
+  status       String   @default("ACTIVE")
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  attempts     RiddleAttempt[]
+
+  @@index([roomId, status])
+}
+
+model RiddleAttempt {
+  id        String            @id @default(cuid())
+  sessionId String
+  session   RoomRiddleSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User              @relation(fields: [userId], references: [id])
+  submitted String
+  isCorrect Boolean
+  rewardWon BigInt            @default(0)
+  createdAt DateTime          @default(now())
+}
+
+// ==================== الألعاب والمردود ====================
+
+model Game {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  name          String
+  minBet        BigInt   @default(50)
+  maxBet        BigInt   @default(50000)
+  rtpPercent    Float    @default(0.94)
+  baseRebatePct Float    @default(0.02)
+  isActive      Boolean  @default(true)
+
+  sessions      GameSession[]
+}
+
+model GameSession {
+  id          String   @id @default(cuid())
+  gameId      String
+  game        Game     @relation(fields: [gameId], references: [id])
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  betCoins    BigInt
+  winCoins    BigInt
+  multiplier  Float
+  rebateCoins BigInt   @default(0)
+  createdAt   DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model GameRebateLog {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  periodKey    String
+  totalWagered BigInt
+  rebateAmount BigInt
+  createdAt    DateTime @default(now())
+}
+
+// ==================== سجل كل التحويلات ====================
+
+model WalletTransaction {
+  id           String          @id @default(cuid())
+  userId       String
+  user         User            @relation(fields: [userId], references: [id])
+  type         TransactionType
+  currency     CurrencyType
+  amount       BigInt
+  balanceAfter BigInt
+  referenceId  String?
+  actorId      String?
+  note         String?
+  createdAt    DateTime        @default(now())
+
+  @@index([userId, createdAt])
+  @@index([type, createdAt])
+}
