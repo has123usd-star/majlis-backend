@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة تحكم الأدمن - Voice Royal</title>
+  <style>
+    :root {
+      --bg:#0d101d; --card:#171b30; --border:#272e4f;
+      --accent:#7c5cff; --gold:#f5b731; --text:#eef1ff; --muted:#97a1c6;
+      --green:#4ade80; --red:#f87171;
+    }
+    * { box-sizing:border-box; font-family:system-ui,-apple-system,sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--text); padding:16px; }
+    .container { max-width:1200px; margin:auto; }
+    .topbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:10px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(270px,1fr)); gap:14px; margin-bottom:18px; }
+    .card { background:var(--card); border-radius:14px; padding:16px; border:1px solid var(--border); }
+    h1,h2,h3 { margin:0 0 12px; }
+    label { font-size:12px; color:var(--muted); display:block; margin-top:4px; }
+    input, select, button {
+      width:100%; padding:10px 12px; margin:6px 0 10px;
+      border-radius:8px; border:1px solid #303860; background:#101426; color:var(--text); font-size:14px;
+    }
+    button { background:var(--accent); border:none; font-weight:700; cursor:pointer; }
+    button.gold { background:var(--gold); color:#111; }
+    button.danger { background:#b91c1c; color:#fff; }
+    button.small { width:auto; padding:6px 12px; margin:0; font-size:12px; }
+    .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-bottom:18px; }
+    .stat { background:var(--card); padding:14px; border-radius:12px; text-align:center; border:1px solid var(--border); }
+    .stat b { font-size:22px; color:var(--gold); display:block; }
+    .table-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; font-size:13px; min-width:650px; }
+    th,td { padding:10px; border-bottom:1px solid var(--border); text-align:right; }
+    .hidden { display:none; }
+    .pill { display:inline-block; padding:3px 8px; border-radius:6px; background:#232949; font-size:12px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="topbar">
+    <h1>👑 لوحة تحكم الأدمن الشاملة</h1>
+    <button id="logoutBtn" class="small danger hidden" onclick="logout()">تسجيل خروج</button>
+  </div>
+
+  <!-- صندوق تسجيل الدخول -->
+  <div id="loginBox" class="card" style="max-width:400px;margin:40px auto;">
+    <h3>تسجيل دخول الأدمن</h3>
+    <input id="username" placeholder="اسم المستخدم (مثال: admin)" />
+    <input id="password" type="password" placeholder="كلمة المرور" />
+    <button class="gold" onclick="login()">دخول للوحة التحكم</button>
+  </div>
+
+  <!-- لوحة التحكم -->
+  <div id="dashboard" class="hidden">
+    <div class="stats">
+      <div class="stat"><b id="sUsers">0</b>المستخدمين</div>
+      <div class="stat"><b id="sRooms">0</b>الغرف النشطة</div>
+      <div class="stat"><b id="sHosts">0</b>المضيفين</div>
+      <div class="stat"><b id="sAgents">0</b>الوكلاء</div>
+    </div>
+
+    <!-- البحث بالـ UID -->
+    <div class="card" style="margin-bottom:18px;">
+      <h3>🔍 البحث عن مستخدم بالـ UID</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <input id="searchUid" placeholder="أدخل UID مثل 100001" style="flex:1;min-width:180px;margin:0;" />
+        <button onclick="findUser()" style="width:140px;margin:0;">بحث</button>
+      </div>
+      <div id="userInfo" style="margin-top:12px;color:var(--muted);line-height:1.8;"></div>
+    </div>
+
+    <!-- أدوات الإرسال بالـ UID -->
+    <div class="grid">
+      <div class="card">
+        <h3>💰 إرسال / خصم عملات أو ماسة</h3>
+        <input id="cUid" placeholder="UID المستخدم" />
+        <select id="cType">
+          <option value="COINS">عملات (Coins)</option>
+          <option value="DIAMONDS">ماسة (Diamonds)</option>
+        </select>
+        <input id="cAmount" type="number" placeholder="الكمية (مثال: 5000 أو -500)" />
+        <input id="cNote" placeholder="ملاحظة (اختياري)" />
+        <button class="gold" onclick="grantCurrency()">تنفيذ التحويل</button>
+      </div>
+
+      <div class="card">
+        <h3>💎 إرسال VIP بالـ UID</h3>
+        <input id="vUid" placeholder="UID المستخدم" />
+        <input id="vLevel" type="number" min="1" max="10" value="1" placeholder="المستوى (1 - 10)" />
+        <input id="vDays" type="number" value="30" placeholder="عدد الأيام" />
+        <button onclick="grantVip()">تفعيل VIP</button>
+      </div>
+
+      <div class="card">
+        <h3>🚘 إرسال دخولية بالـ UID</h3>
+        <input id="eUid" placeholder="UID المستخدم" />
+        <select id="eSelect"></select>
+        <input id="eDays" type="number" value="7" placeholder="عدد الأيام" />
+        <button onclick="grantEntry()">إرسال وتفعيل الدخولية</button>
+      </div>
+
+      <div class="card">
+        <h3>🏢 ترقية وكيل / مضيف</h3>
+        <input id="rUid" placeholder="UID المستخدم" />
+        <select id="rRole">
+          <option value="HOST">مضيف (HOST)</option>
+          <option value="AGENT">وكيل (AGENT)</option>
+          <option value="USER">مستخدم عادي (USER)</option>
+        </select>
+        <input id="rExtra" placeholder="اسم الوكالة (للوكيل) أو UID الوكيل (للمضيف)" />
+        <input id="rStock" type="number" placeholder="مخزون عملات الوكيل (اختياري)" />
+        <button onclick="promoteRole()">حفظ الرتبة</button>
+      </div>
+    </div>
+
+    <!-- إضافة محتوى جديد -->
+    <div class="grid">
+      <div class="card">
+        <h3>➕ إضافة دخولية جديدة</h3>
+        <input id="neName" placeholder="اسم الدخولية (مثال: سيارة ملكية)" />
+        <input id="nePreview" placeholder="رابط صورة المعاينة" />
+        <input id="neAnim" placeholder="رابط الأنيميشن (SVGA/Lottie)" />
+        <input id="nePrice" type="number" value="2000" placeholder="السعر بالعملات" />
+        <button onclick="createEntry()">إضافة الدخولية</button>
+      </div>
+
+      <div class="card">
+        <h3>🎁 إضافة هدية جديدة</h3>
+        <input id="ngName" placeholder="اسم الهدية" />
+        <input id="ngIcon" value="🎁" placeholder="أيقونة أو رابط صورة" />
+        <input id="ngPrice" type="number" value="100" placeholder="السعر بالعملات" />
+        <input id="ngRocket" type="number" value="100" placeholder="نقاط الصاروخ" />
+        <button onclick="createGift()">إضافة الهدية</button>
+      </div>
+
+      <div class="card">
+        <h3>❓ إضافة فزورة جديدة</h3>
+        <input id="nqText" placeholder="نص الفزورة" />
+        <input id="nqAns" placeholder="الإجابة الصحيحة" />
+        <input id="nqReward" type="number" value="500" placeholder="الجائزة بالعملات" />
+        <button onclick="createRiddle()">إضافة الفزورة</button>
+      </div>
+
+      <div class="card">
+        <h3>📋 إضافة مهمة (يومية / عائلة)</h3>
+        <input id="ntTitle" placeholder="عنوان المهمة" />
+        <input id="ntDesc" placeholder="الوصف" />
+        <select id="ntScope">
+          <option value="DAILY_USER">مهمة يومية فردية</option>
+          <option value="FAMILY">مهمة عائلة</option>
+        </select>
+        <select id="ntMetric">
+          <option value="SEND_GIFTS_COINS">إرسال هدايا (بالعملات)</option>
+          <option value="PLAY_GAMES_COINS">لعب ألعاب (بالعملات)</option>
+          <option value="SOLVE_RIDDLES">حل فوازير (عدد)</option>
+          <option value="ROCKET_CONTRIBUTE">دعم الصاروخ (نقاط)</option>
+        </select>
+        <input id="ntTarget" type="number" value="1000" placeholder="الهدف المطلوب" />
+        <input id="ntReward" type="number" value="300" placeholder="الجائزة بالعملات" />
+        <button onclick="createTask()">إضافة المهمة</button>
+      </div>
+    </div>
+
+    <!-- إدارة الغرف -->
+    <div class="card" style="margin-bottom:18px;">
+      <h3>🎙️ الغرف الصوتية</h3>
+      <div id="roomsList"></div>
+    </div>
+
+    <!-- سجل التحويلات -->
+    <div class="card">
+      <h3>📜 سجل أحدث 50 تحويلة</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>UID</th><th>المستخدم</th><th>النوع</th><th>العملة</th><th>المبلغ</th><th>بعد العملية</th><th>ملاحظة</th><th>التاريخ</th></tr>
+          </thead>
+          <tbody id="txBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let token = localStorage.getItem('admin_token') || '';
+
+async function api(url, method = 'GET', body = null) {
+  const res = await fetch(url, {
+    method,
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    body: body ? JSON.stringify(body) : null
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'حدث خطأ');
+  return data;
+}
+
+async function login() {
+  try {
+    const data = await api('/api/auth/login', 'POST', {
+      username: document.getElementById('username').value.trim(),
+      password: document.getElementById('password').value
+    });
+    if (data.user.role !== 'ADMIN') return alert('هذا الحساب ليس أدمن');
+    token = data.token;
+    localStorage.setItem('admin_token', token);
+    init();
+  } catch (e) { alert(e.message); }
+}
+
+function logout() {
+  localStorage.removeItem('admin_token');
+  location.reload();
+}
+
+async function init() {
+  if (!token) return;
+  try {
+    const [d, entries, rooms] = await Promise.all([
+      api('/api/admin/dashboard'),
+      api('/api/admin/entries'),
+      api('/api/admin/rooms')
+    ]);
+
+    document.getElementById('loginBox').classList.add('hidden');
+    document.getElementById('dashboard').classList.remove('hidden');
+    document.getElementById('logoutBtn').classList.remove('hidden');
+
+    document.getElementById('sUsers').textContent = d.usersCount;
+    document.getElementById('sRooms').textContent = d.roomsCount;
+    document.getElementById('sHosts').textContent = d.hostsCount;
+    document.getElementById('sAgents').textContent = d.agentsCount;
+
+    document.getElementById('eSelect').innerHTML = entries.length
+      ? entries.map(e => `<option value="${e.id}">${e.name}</option>`).join('')
+      : '<option value="">أضف دخولية أولاً</option>';
+
+    document.getElementById('roomsList').innerHTML = rooms.length
+      ? rooms.map(r => `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #272e4f;">
+          <span>#${r.roomNumber} - <b>${r.title}</b> (المالك: ${r.owner?.displayName || '-'})</span>
+          <button class="small ${r.isActive ? 'danger' : ''}" onclick="toggleRoom('${r.id}')">
+            ${r.isActive ? 'إغلاق الغرفة' : 'تفعيل الغرفة'}
+          </button>
+        </div>`).join('')
+      : '<span style="color:#97a1c6;">لا توجد غرف حالياً</span>';
+
+    document.getElementById('txBody').innerHTML = d.recentTx.map(t => `
+      <tr>
+        <td>${t.user?.uid || '-'}</td>
+        <td>${t.user?.displayName || '-'}</td>
+        <td><span class="pill">${t.type}</span></td>
+        <td>${t.currency}</td>
+        <td style="color:${t.amount >= 0 ? 'var(--green)' : 'var(--red)'};font-weight:700;">${t.amount}</td>
+        <td>${t.balanceAfter}</td>
+        <td>${t.note || ''}</td>
+        <td>${new Date(t.createdAt).toLocaleString('ar-EG')}</td>
+      </tr>
+    `).join('');
+  } catch (e) {
+    localStorage.removeItem('admin_token');
+  }
+}
+
+async function findUser() {
+  try {
+    const u = await api('/api/admin/users/' + document.getElementById('searchUid').value.trim());
+    document.getElementById('userInfo').innerHTML = `
+      الاسم: <b style="color:#fff">${u.displayName}</b> |
+      الرتبة: <b style="color:var(--gold)">${u.role}</b> |
+      العملات: <b style="color:var(--green)">${u.coins}</b> |
+      الماس: <b style="color:#38bdf8">${u.diamonds}</b> |
+      VIP: <b>${u.vipLevel}</b> |
+      الدخولية: <b>${u.activeEntry?.name || 'لا يوجد'}</b>
+      <br><button class="small ${u.isBanned ? '' : 'danger'}" style="margin-top:8px;" onclick="toggleBan(${u.uid}, ${!u.isBanned})">
+        ${u.isBanned ? 'فك الحظر' : 'حظر المستخدم'}
+      </button>
+    `;
+  } catch (e) { alert(e.message); }
+}
+
+async function toggleBan(uid, isBanned) {
+  await api(`/api/admin/users/${uid}/ban`, 'POST', { isBanned });
+  findUser();
+}
+
+async function grantCurrency() {
+  try {
+    await api('/api/admin/grant/currency', 'POST', {
+      uid: document.getElementById('cUid').value.trim(),
+      currency: document.getElementById('cType').value,
+      amount: document.getElementById('cAmount').value,
+      note: document.getElementById('cNote').value
+    });
+    alert('تم التحويل بنجاح'); init();
+  } catch (e) { alert(e.message); }
+}
+
+async function grantVip() {
+  try {
+    await api('/api/admin/grant/vip', 'POST', {
+      uid: document.getElementById('vUid').value.trim(),
+      vipLevel: document.getElementById('vLevel').value,
+      days: document.getElementById('vDays').value
+    });
+    alert('تم تفعيل VIP بنجاح'); init();
+  } catch (e) { alert(e.message); }
+}
+
+async function grantEntry() {
+  try {
+    await api('/api/admin/grant/entry', 'POST', {
+      uid: document.getElementById('eUid').value.trim(),
+      entryId: document.getElementById('eSelect').value,
+      days: document.getElementById('eDays').value
+    });
+    alert('تم إرسال الدخولية بنجاح'); init();
+  } catch (e) { alert(e.message); }
+}
+
+async function promoteRole() {
+  try {
+    const role = document.getElementById('rRole').value;
+    const extra = document.getElementById('rExtra').value.trim();
+    await api('/api/admin/roles/promote', 'POST', {
+      uid: document.getElementById('rUid').value.trim(),
+      role,
+      agencyName: role === 'AGENT' ? extra : undefined,
+      agentUid: role === 'HOST' ? extra : undefined,
+      initialStock: document.getElementById('rStock').value || 0
+    });
+    alert('تم تحديث الرتبة بنجاح'); init();
+  } catch (e) { alert(e.message); }
+}
+
+async function createEntry() {
+  try {
+    await api('/api/admin/entries', 'POST', {
+      name: document.getElementById('neName').value.trim(),
+      previewUrl: document.getElementById('nePreview').value.trim(),
+      animationUrl: document.getElementById('neAnim').value.trim(),
+      priceCoins: document.getElementById('nePrice').value
+    });
+    alert('تمت إضافة الدخولية'); init();
+  } catch (e) { alert(e.message); }
+}
+
+async function createGift() {
+  try {
+    await api('/api/admin/gifts', 'POST', {
+      name: document.getElementById('ngName').value.trim(),
+      iconUrl: document.getElementById('ngIcon').value.trim(),
+      priceCoins: document.getElementById('ngPrice').value,
+      rocketPoints: document.getElementById('ngRocket').value
+    });
+    alert('تمت إضافة الهدية');
+  } catch (e) { alert(e.message); }
+}
+
+async function createRiddle() {
+  try {
+    await api('/api/admin/riddles', 'POST', {
+      question: document.getElementById('nqText').value.trim(),
+      answer: document.getElementById('nqAns').value.trim(),
+      rewardCoins: document.getElementById('nqReward').value
+    });
+    alert('تمت إضافة الفزورة');
+  } catch (e) { alert(e.message); }
+}
+
+async function createTask() {
+  try {
+    await api('/api/admin/tasks', 'POST', {
+      title: document.getElementById('ntTitle').value.trim(),
+      description: document.getElementById('ntDesc').value.trim(),
+      scope: document.getElementById('ntScope').value,
+      metric: document.getElementById('ntMetric').value,
+      targetValue: document.getElementById('ntTarget').value,
+      rewardCoins: document.getElementById('ntReward').value
+    });
+    alert('تمت إضافة المهمة');
+  } catch (e) { alert(e.message); }
+}
+
+async function toggleRoom(id) {
+  await api(`/api/admin/rooms/${id}/toggle`, 'POST');
+  init();
+}
+
+init();
+</script>
+</body>
+</html>
